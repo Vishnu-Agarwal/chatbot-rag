@@ -1,6 +1,6 @@
 const express = require('express');
 const dotenv = require('dotenv');
-const { redis, cacheMiddleware, saveToCache } = require('./middleware/cache');
+const { redis, cacheMiddleware, saveToCache, recordLatency, getP95, latencies } = require('./middleware/cache');
 
 dotenv.config();
 
@@ -12,17 +12,30 @@ app.get('/', (req, res) => {
   res.json({ message: 'RAG Chatbot running!' });
 });
 
-// Chat route — cache middleware lagaya
+// Chat route
 app.post('/chat', cacheMiddleware, async (req, res) => {
   const query = req.body.query;
 
-  // Abhi OpenAI nahi hai — fake answer de rahe hain test ke liye
+  // Abhi OpenAI nahi — fake answer (cache miss case)
   const fakeAnswer = `You asked: "${query}" — OpenAI yahaan aayega baad me`;
 
-  // Redis me save karo
   await saveToCache(req.cacheKey, fakeAnswer);
 
+  // Latency calculate karo — yahan kyunki LLM call yahi complete hua
+  const latency = Date.now() - req.startTime;
+  recordLatency(latency);
+  console.log(`[CACHE MISS] ${latency}ms`);
+
   res.json({ answer: fakeAnswer, source: 'llm' });
+});
+
+// Stats route — p95 dikhayega
+app.get('/stats', (req, res) => {
+  res.json({
+    totalRequests: latencies.length,
+    p95Latency: `${getP95()}ms`,
+    allLatencies: latencies
+  });
 });
 
 const PORT = process.env.PORT || 3000;
