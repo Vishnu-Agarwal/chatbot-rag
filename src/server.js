@@ -1,11 +1,24 @@
 const express = require('express');
 const dotenv = require('dotenv');
 const { redis, cacheMiddleware, saveToCache, recordLatency, getP95, latencies } = require('./middleware/cache');
+const rateLimit = require('express-rate-limit');
 
 dotenv.config();
 
 const app = express();
 app.use(express.json());
+
+// Rate limiter setup
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // max 100 requests per IP
+  message: { error: 'Too many requests, please try again after 15 minutes' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Sabhi routes pe lagao
+app.use(limiter);
 
 // Test route
 app.get('/', (req, res) => {
